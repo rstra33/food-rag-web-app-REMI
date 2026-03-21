@@ -5,24 +5,81 @@ An AI-powered food knowledge assistant built with [Next.js](https://nextjs.org),
 ## Architecture
 
 ```
-User Question
-     │
-     ▼
-Upstash Vector (semantic search)
-     │  returns top-K matching food entries
-     ▼
-Groq LLaMA 3.1 (text generation)
-     │  generates a grounded answer from the retrieved context
-     ▼
-Chat UI (Next.js)
+Browser Chat UI (Client Component)
+  │  submit question
+  ▼
+Server Action: ragQuery(question)
+  │  orchestrates retrieval + generation
+  ├──► Upstash Vector /query-data
+  │      returns top-K matches + metadata
+  └──► Groq chat.completions
+      consumes merged context from retrieved sources
+  ▼
+Structured RAGResponse
+  │  answer + sources + optional token usage + optional error
+  ▼
+Chat UI renders answer and source cards
 ```
 
 | Layer | Technology |
 |---|---|
 | Frontend | Next.js 16, React 19, Tailwind CSS |
+| App entry | `app/page.tsx` |
+| Chat client | `components/food-rag-chat.tsx` |
+| Server orchestration | `app/actions.ts` (`ragQuery`) |
 | Vector store | [Upstash Vector](https://upstash.com/docs/vector/overall/getstarted) |
 | LLM inference | [Groq](https://console.groq.com) – `llama-3.1-8b-instant` |
 | Deployment | [Vercel](https://vercel.com) |
+
+### Runtime Flow (Per Question)
+
+1. The user types a question in the chat input in `FoodRagChat` (client component).
+2. The client calls the server action `ragQuery(question)` from `app/actions.ts`.
+3. `ragQuery` performs vector retrieval via `queryUpstashVector`:
+   - Sends `POST {UPSTASH_VECTOR_REST_URL}/query-data`
+   - Uses bearer auth with `UPSTASH_VECTOR_REST_READONLY_TOKEN`
+   - Sends `{ data: question, topK: 3, includeMetadata: true }`
+4. Upstash returns semantically similar entries. The app normalizes each result into:
+   - `text` from `metadata.original_text`
+   - `region` from `metadata.region`
+   - `type` from `metadata.type`
+   - `score` from vector similarity
+5. The server concatenates retrieved texts into a single context block.
+6. The server calls Groq (`llama-3.1-8b-instant`) with:
+   - A system prompt enforcing concise, context-grounded answers
+   - A user message containing both context and question
+7. The server returns a typed `RAGResponse` object to the client.
+8. The client updates the pending message and renders:
+   - Retrieved source cards (including region, type, similarity score)
+   - Final answer
+   - Token usage when provided by Groq
+
+### Data Contracts
+
+- `RAGSource`
+  - `text: string`
+  - `region: string`
+  - `type: string`
+  - `score: number`
+- `RAGResponse`
+  - `sources: RAGSource[]`
+  - `answer: string`
+  - `error?: string`
+  - `tokenUsage?: { prompt: number; completion: number }`
+
+### Error and Empty-Result Behavior
+
+- Missing env vars (`UPSTASH_VECTOR_REST_URL`, `UPSTASH_VECTOR_REST_READONLY_TOKEN`, `GROQ_API_KEY`) throw explicit server-side errors.
+- Upstash non-2xx responses include status and body text in the thrown error.
+- If retrieval returns no matches, the app returns a safe fallback answer instead of calling Groq.
+- Any uncaught exception is converted into a structured `RAGResponse.error` so the UI can display a user-visible error card.
+
+### Why This Architecture Works
+
+- Keeps API keys server-only by isolating external service calls in a server action.
+- Uses retrieval before generation to ground outputs in indexed food knowledge.
+- Returns both answer and evidence (sources) to improve transparency.
+- Preserves responsive UX via optimistic "loading" messages and transition-based updates in the client.
 
 ## Built with v0
 
