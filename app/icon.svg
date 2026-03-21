@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Food RAG App favicon">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#fb7185"/>
+    </linearGradient>
+    <linearGradient id="bubble" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#22c55e"/>
+      <stop offset="100%" stop-color="#16a34a"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bg)"/>
+
+  <circle cx="29" cy="33" r="14" fill="#fff7ed" opacity="0.98"/>
+
+  <rect x="39" y="17" width="4" height="30" rx="2" fill="#fff7ed"/>
+  <rect x="44" y="17" width="4" height="30" rx="2" fill="#fff7ed"/>
+  <rect x="49" y="17" width="4" height="30" rx="2" fill="#fff7ed"/>
+  <rect x="44" y="42" width="4" height="8" rx="2" fill="#fff7ed"/>
+
+  <path d="M22 39 C23 33, 35 33, 36 39" stroke="#f97316" stroke-width="3" fill="none" stroke-linecap="round"/>
+
+  <path d="M13 12 h22 a7 7 0 0 1 7 7 v10 a7 7 0 0 1 -7 7 h-9 l-7 6 v-6 h-6 a7 7 0 0 1 -7 -7 v-10 a7 7 0 0 1 7 -7z" fill="url(#bubble)"/>
+  <circle cx="17" cy="23" r="2" fill="#ecfdf5"/>
+  <circle cx="24" cy="23" r="2" fill="#ecfdf5"/>
+  <circle cx="31" cy="23" r="2" fill="#ecfdf5"/>
+</svg>
