@@ -4,25 +4,65 @@ An AI-powered food knowledge assistant built with [Next.js](https://nextjs.org),
 
 ## Architecture
 
+This app follows a **Retrieval-Augmented Generation (RAG)** pattern. Instead of relying solely on the LLM's training data, every question first retrieves semantically relevant food entries from a vector database and then passes them as grounding context to the language model. This keeps answers accurate, up-to-date, and constrained to the data you actually upserted.
+
+### Request flow
+
 ```
-User Question
+Browser (Next.js Client Component)
+     │  user submits a question
+     ▼
+Next.js Server Action  ─── app/actions.ts ───────────────────────────────┐
+     │                                                                     │
+     │  Step 1 – Vector search                                             │
+     ├──► POST /query-data  →  Upstash Vector REST API                    │
+     │        body: { data: question, topK: 3, includeMetadata: true }    │
+     │        ◄── returns top-3 entries with score, original_text,        │
+     │             region, type                                            │
+     │                                                                     │
+     │  Step 2 – Build context string                                      │
+     │        joins the original_text fields of all retrieved entries      │
+     │                                                                     │
+     │  Step 3 – LLM generation                                            │
+     ├──► Groq Chat Completions  →  llama-3.1-8b-instant                  │
+     │        system: "answer using context; say if not enough info"       │
+     │        user:   context + question                                   │
+     │        temperature: 0.7  |  max_tokens: 512  |  top_p: 0.95        │
+     │        ◄── returns answer text + prompt/completion token counts     │
+     │                                                                     │
+     └──► RAGResponse { sources[], answer, tokenUsage } back to browser ──┘
      │
      ▼
-Upstash Vector (semantic search)
-     │  returns top-K matching food entries
-     ▼
-Groq LLaMA 3.1 (text generation)
-     │  generates a grounded answer from the retrieved context
-     ▼
-Chat UI (Next.js)
+Chat UI renders:
+  • Retrieved Sources card  – numbered source cards with score badges
+  • AI Response card        – grounded answer + token usage footer
 ```
 
-| Layer | Technology |
-|---|---|
-| Frontend | Next.js 16, React 19, Tailwind CSS |
-| Vector store | [Upstash Vector](https://upstash.com/docs/vector/overall/getstarted) |
-| LLM inference | [Groq](https://console.groq.com) – `llama-3.1-8b-instant` |
-| Deployment | [Vercel](https://vercel.com) |
+### Components
+
+| Component | File | Responsibility |
+|---|---|---|
+| Chat UI | `components/food-rag-chat.tsx` | Client-side state, message list, input form, source & answer cards |
+| Server Action | `app/actions.ts` | Runs the full RAG pipeline server-side; calls Upstash and Groq |
+| Root layout | `app/layout.tsx` | Theme provider, global styles |
+| Page | `app/page.tsx` | Renders `FoodRagChat` inside the full-height shell |
+
+### Technology stack
+
+| Layer | Technology | Notes |
+|---|---|---|
+| Frontend | Next.js 16, React 19, Tailwind CSS | `"use client"` component with `useTransition` for non-blocking UX |
+| Server logic | Next.js Server Actions (`"use server"`) | Keeps API keys server-side; no separate API route needed |
+| Vector store | [Upstash Vector](https://upstash.com/docs/vector/overall/getstarted) | Managed serverless vector DB; `/query-data` endpoint auto-embeds the query |
+| LLM inference | [Groq](https://console.groq.com) – `llama-3.1-8b-instant` | Low-latency inference via the Groq SDK; returns token usage for observability |
+| Deployment | [Vercel](https://vercel.com) | Serverless/Edge functions; env vars set in the Vercel dashboard |
+
+### Key design decisions
+
+- **Server Actions instead of API routes** – the Groq and Upstash credentials never leave the server; the client only receives the serialised `RAGResponse` object.
+- **Upstash `/query-data` endpoint** – accepts raw text and handles embedding internally, so no embedding model needs to run in the app itself.
+- **`topK: 3`** – three retrieved entries strike a balance between context richness and prompt length; adjust in `app/actions.ts` → `queryUpstashVector` to suit your dataset.
+- **Temperature 0.7** – allows natural-sounding answers while still being grounded by the retrieved context passed in the prompt.
 
 ## Built with v0
 
